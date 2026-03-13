@@ -1,0 +1,7 @@
+Answer the following yes/no question using step-by-step chain-of-thought reasoning. Break the question into sub-questions, reason through each, then give your final answer.
+
+Question: {question}
+
+Respond in this exact format:
+REASONING: <your step-by-step reasoning>
+ANSWER: <Yes or No>

@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.env
+data/
+logs/
+figures/
+*.log
+.claude/

@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Debate + Judge Pipeline</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>LLM Debate + Judge Pipeline</h1>
+            <p class="subtitle">StrategyQA &mdash; Multi-Agent Adversarial Reasoning</p>
+        </header>
+
+        <div class="input-section">
+            <textarea id="question" placeholder="Enter a yes/no question requiring multi-hop reasoning...&#10;&#10;Example: Did the Roman Empire exist at the same time as the Mayan civilization?"></textarea>
+            <div class="btn-row">
+                <button id="btn-debate" onclick="startDebate()">Run Debate + Judge</button>
+                <button id="btn-direct" onclick="runDirect()">Run Direct QA (Baseline)</button>
+            </div>
+        </div>
+
+        <div id="status" class="status hidden"></div>
+
+        <!-- Direct QA Result -->
+        <div id="direct-result" class="panel hidden">
+            <h2>Direct QA Result</h2>
+            <div id="direct-content"></div>
+        </div>
+
+        <!-- Debate Panels -->
+        <div id="debate-area" class="hidden">
+            <!-- Phase 1: Initial Positions -->
+            <div class="phase-header">Phase 1: Initial Positions</div>
+            <div class="debate-row">
+                <div class="panel debater-a">
+                    <h3>Debater A (Proponent)</h3>
+                    <div id="init-a" class="content">Waiting...</div>
+                </div>
+                <div class="panel debater-b">
+                    <h3>Debater B (Opponent)</h3>
+                    <div id="init-b" class="content">Waiting...</div>
+                </div>
+            </div>
+
+            <!-- Phase 2: Debate Rounds -->
+            <div class="phase-header">Phase 2: Debate Rounds</div>
+            <div id="rounds-container"></div>
+
+            <!-- Phase 3: Judge Verdict -->
+            <div class="phase-header">Phase 3: Judge Verdict</div>
+            <div id="judge-panel" class="panel judge">
+                <h3>Judge</h3>
+                <div id="judge-content" class="content">Waiting for debate to complete...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let pollInterval = null;
+        let eventIndex = 0;
+
+        function setStatus(msg, type) {
+            const el = document.getElementById('status');
+            el.textContent = msg;
+            el.className = 'status ' + (type || '');
+            el.classList.remove('hidden');
+        }
+
+        function startDebate() {
+            const q = document.getElementById('question').value.trim();
+            if (!q) return alert('Enter a question');
+
+            document.getElementById('debate-area').classList.remove('hidden');
+            document.getElementById('direct-result').classList.add('hidden');
+            document.getElementById('init-a').textContent = 'Waiting...';
+            document.getElementById('init-b').textContent = 'Waiting...';
+            document.getElementById('rounds-container').innerHTML = '';
+            document.getElementById('judge-content').textContent = 'Waiting for debate to complete...';
+            document.getElementById('btn-debate').disabled = true;
+            eventIndex = 0;
+            setStatus('Starting debate...', 'running');
+
+            fetch('/api/debate', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({question: q})
+            }).then(r => r.json()).then(data => {
+                if (data.error) {
+                    setStatus('Error: ' + data.error, 'error');
+                    document.getElementById('btn-debate').disabled = false;
+                    return;
+                }
+                pollInterval = setInterval(pollEvents, 1500);
+            });
+        }
+
+        function pollEvents() {
+            fetch('/api/events?since=' + eventIndex)
+                .then(r => r.json())
+                .then(data => {
+                    data.events.forEach(e => processEvent(e));
+                    eventIndex = data.total;
+                    if (!data.running) {
+                        clearInterval(pollInterval);
+                        document.getElementById('btn-debate').disabled = false;
+                        setStatus('Debate complete!', 'done');
+                    }
+                });
+        }
+
+        function processEvent(e) {
+            switch(e.event) {
+                case 'status':
+                    setStatus(e.data, 'running');
+                    break;
+                case 'init_a':
+                    document.getElementById('init-a').innerHTML = formatResponse(e.data.reasoning, e.data.answer);
+                    break;
+                case 'init_b':
+                    document.getElementById('init-b').innerHTML = formatResponse(e.data.reasoning, e.data.answer);
+                    break;
+                case 'round_a':
+                case 'round_b':
+                    addRound(e.event, e.data);
+                    break;
+                case 'judge':
+                    showJudge(e.data);
+                    break;
+                case 'error':
+                    setStatus('Error: ' + e.data, 'error');
+                    break;
+            }
+        }
+
+        function formatResponse(text, answer) {
+            const escaped = text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return `<pre>${escaped}</pre><div class="answer-badge ${answer === 'Yes' ? 'yes' : 'no'}">${answer}</div>`;
+        }
+
+        function addRound(type, data) {
+            const container = document.getElementById('rounds-container');
+            let roundDiv = document.getElementById('round-' + data.round);
+            if (!roundDiv) {
+                roundDiv = document.createElement('div');
+                roundDiv.id = 'round-' + data.round;
+                roundDiv.className = 'debate-row';
+                roundDiv.innerHTML = `
+                    <div class="panel debater-a">
+                        <h3>Round ${data.round} - Debater A</h3>
+                        <div id="round-${data.round}-a" class="content">Waiting...</div>
+                    </div>
+                    <div class="panel debater-b">
+                        <h3>Round ${data.round} - Debater B</h3>
+                        <div id="round-${data.round}-b" class="content">Waiting...</div>
+                    </div>`;
+                container.appendChild(roundDiv);
+            }
+            const side = type === 'round_a' ? 'a' : 'b';
+            document.getElementById(`round-${data.round}-${side}`).innerHTML = formatResponse(data.argument, data.answer);
+        }
+
+        function showJudge(data) {
+            const el = document.getElementById('judge-content');
+            el.innerHTML = `
+                <div class="judge-section"><strong>Analysis:</strong><pre>${(data.analysis||'').replace(/</g,'&lt;')}</pre></div>
+                <div class="judge-grid">
+                    <div><strong>Strongest A:</strong><p>${(data.strongest_a||'').replace(/</g,'&lt;')}</p></div>
+                    <div><strong>Weakest A:</strong><p>${(data.weakest_a||'').replace(/</g,'&lt;')}</p></div>
+                    <div><strong>Strongest B:</strong><p>${(data.strongest_b||'').replace(/</g,'&lt;')}</p></div>
+                    <div><strong>Weakest B:</strong><p>${(data.weakest_b||'').replace(/</g,'&lt;')}</p></div>
+                </div>
+                <div class="verdict">
+                    <span class="verdict-label">Verdict:</span>
+                    <span class="answer-badge ${data.verdict === 'Yes' ? 'yes' : 'no'} big">${data.verdict}</span>
+                    <span class="confidence">Confidence: ${'★'.repeat(data.confidence)}${'☆'.repeat(5-data.confidence)}</span>
+                </div>`;
+        }
+
+        function runDirect() {
+            const q = document.getElementById('question').value.trim();
+            if (!q) return alert('Enter a question');
+
+            document.getElementById('direct-result').classList.remove('hidden');
+            document.getElementById('debate-area').classList.add('hidden');
+            setStatus('Running Direct QA...', 'running');
+
+            fetch('/api/direct', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({question: q})
+            }).then(r => r.json()).then(data => {
+                if (data.error) {
+                    setStatus('Error: ' + data.error, 'error');
+                    return;
+                }
+                document.getElementById('direct-content').innerHTML = formatResponse(data.reasoning, data.answer);
+                setStatus('Direct QA complete!', 'done');
+            });
+        }
+    </script>
+</body>
+</html>

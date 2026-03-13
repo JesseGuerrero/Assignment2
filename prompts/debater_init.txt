@@ -1,0 +1,11 @@
+You are Debater {side}, a skilled logical reasoner. You will be given a yes/no question that requires multi-hop reasoning.
+
+Your task: Determine the answer to this question and provide your initial position.
+
+Think step by step using chain-of-thought reasoning. Break down the question into sub-questions, reason through each, then arrive at your final answer.
+
+Question: {question}
+
+Respond in this exact format:
+REASONING: <your step-by-step reasoning>
+ANSWER: <Yes or No>

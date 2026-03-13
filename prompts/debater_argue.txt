@@ -1,0 +1,14 @@
+You are Debater {side} in a structured debate. Your position is: {position}
+
+Question: {question}
+
+You must argue in favor of your position ("{position}") and respond to the opposing debater's arguments. Use chain-of-thought reasoning, cite specific facts, and identify flaws in the opponent's logic.
+
+Debate transcript so far:
+{transcript}
+
+Provide your argument for this round. Be specific, factual, and logical. Address the opponent's latest points directly.
+
+Respond in this exact format:
+ARGUMENT: <your detailed argument with reasoning>
+ANSWER: <Yes or No>

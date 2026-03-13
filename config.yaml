@@ -1,0 +1,21 @@
+llm:
+  api_url: "${LLM_API_URL}"
+  api_key: "${LLM_API_KEY}"
+  model: "claude-opus-4-6"
+  temperature: 0.7
+  max_tokens: 1024
+
+debate:
+  num_rounds: 3
+  early_stop_consecutive: 2
+
+experiment:
+  dataset: "strategyqa"
+  num_questions: 150
+  seed: 42
+
+self_consistency:
+  num_samples: 7  # ~matches total LLM calls in debate (2 init + 2*3 rounds + 1 judge = 9)
+
+logging:
+  output_dir: "logs"
