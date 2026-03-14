@@ -1,9 +1,21 @@
+import os
+import re
 import openai
 import yaml
 
+def _resolve_env(value):
+    """Replace ${VAR} with environment variable."""
+    if isinstance(value, str):
+        return re.sub(r'\$\{(\w+)\}', lambda m: os.environ.get(m.group(1), m.group(0)), value)
+    return value
+
 def load_config(path="config.yaml"):
     with open(path) as f:
-        return yaml.safe_load(f)
+        config = yaml.safe_load(f)
+    # Resolve env vars in llm section
+    for key in config.get("llm", {}):
+        config["llm"][key] = _resolve_env(config["llm"][key])
+    return config
 
 def get_client(config=None):
     if config is None:
