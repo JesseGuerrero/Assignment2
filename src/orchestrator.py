@@ -1,4 +1,5 @@
-from src.debater import get_initial_position, get_argument
+from concurrent.futures import ThreadPoolExecutor
+from src.debater import get_initial_position, get_opposing_position, get_argument
 from src.judge import judge_debate
 
 def format_transcript(rounds):
@@ -33,55 +34,52 @@ def run_debate(question, config, callback=None):
         if callback:
             callback(event, data)
 
-    # Phase 1: Initialization
+    # Phase 1: Debater A forms position independently
     notify("status", "Phase 1: Getting initial positions...")
     init_a = get_initial_position(question, "A", config)
     init_a["type"] = "init"
     notify("init_a", init_a)
 
-    init_b = get_initial_position(question, "B", config)
+    # Debater B always argues the opposite of A
+    opposite = "No" if init_a["answer"] == "Yes" else "Yes"
+    init_b = get_opposing_position(question, init_a["answer"], opposite, config)
     init_b["type"] = "init"
     notify("init_b", init_b)
 
     log["phases"].append({"phase": "initialization", "debater_a": init_a, "debater_b": init_b})
     all_entries = [init_a, init_b]
 
-    # Check consensus
-    if init_a["answer"] == init_b["answer"]:
-        log["consensus_early"] = True
-        notify("status", f"Consensus reached: {init_a['answer']}. Skipping to judgment.")
-    else:
-        # Phase 2: Multi-round debate
-        consecutive_agree = 0
-        for round_num in range(1, num_rounds + 1):
-            notify("status", f"Phase 2: Round {round_num}/{num_rounds}...")
-            transcript = format_transcript(all_entries)
+    # Phase 2: Multi-round debate
+    consecutive_agree = 0
+    for round_num in range(1, num_rounds + 1):
+        notify("status", f"Phase 2: Round {round_num}/{num_rounds}...")
+        transcript = format_transcript(all_entries)
 
-            arg_a = get_argument(question, "A", init_a["answer"], transcript, config)
-            arg_a["round"] = round_num
-            all_entries.append(arg_a)
-            notify("round_a", {"round": round_num, **arg_a})
+        arg_a = get_argument(question, "A", init_a["answer"], transcript, config)
+        arg_a["round"] = round_num
+        all_entries.append(arg_a)
+        notify("round_a", {"round": round_num, **arg_a})
 
-            transcript = format_transcript(all_entries)
-            arg_b = get_argument(question, "B", init_b["answer"], transcript, config)
-            arg_b["round"] = round_num
-            all_entries.append(arg_b)
-            notify("round_b", {"round": round_num, **arg_b})
+        transcript = format_transcript(all_entries)
+        arg_b = get_argument(question, "B", init_b["answer"], transcript, config)
+        arg_b["round"] = round_num
+        all_entries.append(arg_b)
+        notify("round_b", {"round": round_num, **arg_b})
 
-            log["rounds"].append({
-                "round": round_num,
-                "debater_a": arg_a,
-                "debater_b": arg_b,
-            })
+        log["rounds"].append({
+            "round": round_num,
+            "debater_a": arg_a,
+            "debater_b": arg_b,
+        })
 
-            # Adaptive stopping
-            if arg_a["answer"] == arg_b["answer"]:
-                consecutive_agree += 1
-                if consecutive_agree >= early_stop:
-                    notify("status", f"Early stop: both agree on {arg_a['answer']} for {early_stop} rounds.")
-                    break
-            else:
-                consecutive_agree = 0
+        # Adaptive stopping
+        if arg_a["answer"] == arg_b["answer"]:
+            consecutive_agree += 1
+            if consecutive_agree >= early_stop:
+                notify("status", f"Early stop: both agree on {arg_a['answer']} for {early_stop} rounds.")
+                break
+        else:
+            consecutive_agree = 0
 
     # Phase 3: Judgment
     notify("status", "Phase 3: Judge evaluating debate...")

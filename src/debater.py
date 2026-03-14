@@ -22,6 +22,15 @@ def get_initial_position(question, side, config):
     answer = parse_answer(response)
     return {"side": side, "reasoning": response, "answer": answer}
 
+def get_opposing_position(question, opponent_answer, assigned_answer, config):
+    prompt = load_prompt("prompts/debater_b_init.txt").format(
+        question=question,
+        opponent_answer=opponent_answer,
+        assigned_answer=assigned_answer,
+    )
+    response = chat([{"role": "user", "content": prompt}], config)
+    return {"side": "B", "reasoning": response, "answer": assigned_answer}
+
 def get_argument(question, side, position, transcript, config):
     prompt = load_prompt("prompts/debater_argue.txt").format(
         side=side, question=question, position=position, transcript=transcript

@@ -3,7 +3,7 @@ llm:
   api_key: "${LLM_API_KEY}"
   model: "claude-haiku-4-5-20251001"
   temperature: 0.7
-  max_tokens: 1024
+  max_tokens: 2048
 
 debate:
   num_rounds: 3
@@ -11,7 +11,7 @@ debate:
 
 experiment:
   dataset: "strategyqa"
-  num_questions: 100
+  num_questions: 25
   seed: 42
 
 self_consistency:
